@@ -10,8 +10,8 @@ from argparse import ArgumentParser, Namespace, ArgumentDefaultsHelpFormatter
 from fabric import Connection
 from logging import Logger
 from pathlib import Path
-from rsyncdirector_deploy.argparser import ArgParser
-from rsyncdirector_deploy.deploy.utils import Utils
+from syncdirector_deploy.argparser import ArgParser
+from syncdirector_deploy.deploy.utils import Utils
 from typing import Tuple
 
 
@@ -39,7 +39,7 @@ class Ssh(ArgParser):
 
         Ssh.parser = subparsers.add_parser(
             "ssh",
-            help="Setup SSH configurations for rsyncdirector users",
+            help="Setup SSH configurations for syncdirector users",
             formatter_class=ArgumentDefaultsHelpFormatter,
         )
 
@@ -50,7 +50,7 @@ class Ssh(ArgParser):
 
         add_known_host_keys = ssh_subparsers.add_parser(
             "add-known-host-keys",
-            help="Add ssh keys from remote hosts to the rsyncdirector user's ssh known_hosts file",
+            help="Add ssh keys from remote hosts to the syncdirector user's ssh known_hosts file",
             parents=parent_args,
             formatter_class=ArgumentDefaultsHelpFormatter,
         )
@@ -83,7 +83,7 @@ class Ssh(ArgParser):
     def add_known_host_keys(args: Namespace, logger: Logger) -> None:
         logger.info("Ssh.add_known_host_keys")
         conn = Utils.get_connection(args.installation_host, args.installation_user)
-        user = args.remote_rsyncdirector_run_user
+        user = args.remote_syncdirector_run_user
         host = args.installation_host
 
         def add_key(conn: Connection, host: str, port: str, type: str) -> None:

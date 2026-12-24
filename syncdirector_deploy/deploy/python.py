@@ -13,8 +13,8 @@ from logging import Logger
 import requests
 from invoke import run
 
-from rsyncdirector_deploy.argparser import ArgParser
-from rsyncdirector_deploy.deploy.utils import Utils
+from syncdirector_deploy.argparser import ArgParser
+from syncdirector_deploy.deploy.utils import Utils
 
 REMOTE_PARENT_DIR_DEFAULT = "/usr/local"
 

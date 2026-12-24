@@ -7,14 +7,14 @@
 import sys
 from argparse import ArgumentParser, Namespace, ArgumentDefaultsHelpFormatter
 from logging import Logger
-from rsyncdirector_deploy.argparser import ArgParser
-from rsyncdirector_deploy.deploy.configs import Configs
-from rsyncdirector_deploy.deploy.install import Install
-from rsyncdirector_deploy.deploy.ssh import Ssh
-from rsyncdirector_deploy.consts import REMOTE_RSYNC_DIRECTOR_RUN_USER, REMOTE_VIRT_ENV_DIR
+from syncdirector_deploy.argparser import ArgParser
+from syncdirector_deploy.deploy.configs import Configs
+from syncdirector_deploy.deploy.install import Install
+from syncdirector_deploy.deploy.ssh import Ssh
+from syncdirector_deploy.consts import REMOTE_SYNC_DIRECTOR_RUN_USER, REMOTE_VIRT_ENV_DIR
 
 
-class RsyncDirector(ArgParser):
+class SyncDirector(ArgParser):
 
     parser = None
 
@@ -25,16 +25,16 @@ class RsyncDirector(ArgParser):
     def add_args(subparsers, parents=[]):
         parent_args = parents.copy()
 
-        # Add args common to all RsyncDirector sub parsers
-        remote_rsyncdirector_run_user_arg = ArgumentParser(add_help=False)
-        remote_rsyncdirector_run_user_arg.add_argument(
-            "--remote-rsyncdirector-run-user",
+        # Add args common to all SyncDirector sub parsers
+        remote_syncdirector_run_user_arg = ArgumentParser(add_help=False)
+        remote_syncdirector_run_user_arg.add_argument(
+            "--remote-syncdirector-run-user",
             "-u",
             type=str,
-            default=REMOTE_RSYNC_DIRECTOR_RUN_USER,
-            help="User under which we want to run the service on the host on which we are installing rsyncdirector",
+            default=REMOTE_SYNC_DIRECTOR_RUN_USER,
+            help="User under which we want to run the service on the host on which we are installing syncdirector",
         )
-        parent_args.append(remote_rsyncdirector_run_user_arg)
+        parent_args.append(remote_syncdirector_run_user_arg)
 
         remote_python_path = ArgumentParser(add_help=False)
         remote_python_path.add_argument(
@@ -56,32 +56,32 @@ class RsyncDirector(ArgParser):
         )
         parent_args.append(remote_virt_env_parent_path)
 
-        # RsyncDirector doesn't have any actual run targets so we DO NOT add any parents arguments.
-        RsyncDirector.parser = subparsers.add_parser(
-            "rsyncdirector",
-            help="Install rsyncdirector application and configurations",
+        # SyncDirector doesn't have any actual run targets so we DO NOT add any parents arguments.
+        SyncDirector.parser = subparsers.add_parser(
+            "syncdirector",
+            help="Install syncdirector application and configurations",
             formatter_class=ArgumentDefaultsHelpFormatter,
         )
 
-        # When calling just the rsyncdirector target in the argparse tree, just display the help for
+        # When calling just the syncdirector target in the argparse tree, just display the help for
         # this branch in the tree.
-        RsyncDirector.parser.set_defaults(func=RsyncDirector.help)
+        SyncDirector.parser.set_defaults(func=SyncDirector.help)
 
-        subparser = RsyncDirector.parser.add_subparsers()
+        subparser = SyncDirector.parser.add_subparsers()
         Configs.add_args(subparser, parent_args)
         Install.add_args(subparser, parent_args)
 
         ssh_parent_args = parents.copy()
-        ssh_parent_args.append(remote_rsyncdirector_run_user_arg)
+        ssh_parent_args.append(remote_syncdirector_run_user_arg)
         Ssh.add_args(subparser, ssh_parent_args)
 
     @staticmethod
     def help(_args: Namespace, _logger: Logger) -> None:
         print(
-            "Deploy the RsyncDirector configs and application.  When deploying for the first"
+            "Deploy the SyncDirector configs and application.  When deploying for the first"
             "time run 'configs' first, then 'install'.  After which, you can run either to "
-            "update either the configs or the version of the RsyncDirector."
+            "update either the configs or the version of the SyncDirector."
         )
         print()
-        if RsyncDirector.parser is not None:
-            RsyncDirector.parser.print_help(sys.stderr)
+        if SyncDirector.parser is not None:
+            SyncDirector.parser.print_help(sys.stderr)

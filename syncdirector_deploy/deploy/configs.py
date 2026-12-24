@@ -17,10 +17,10 @@ from typing import Dict
 
 from fabric import Connection
 
-from rsyncdirector_deploy.argparser import ArgParser
-from rsyncdirector_deploy.consts import REMOTE_CONFIG_DIR, REMOTE_LOG_DIR
-from rsyncdirector_deploy.deploy.linux import LinuxDistro
-from rsyncdirector_deploy.deploy.utils import Utils
+from syncdirector_deploy.argparser import ArgParser
+from syncdirector_deploy.consts import REMOTE_CONFIG_DIR, REMOTE_LOG_DIR
+from syncdirector_deploy.deploy.linux import LinuxDistro
+from syncdirector_deploy.deploy.utils import Utils
 
 
 class Configs(ArgParser):
@@ -49,25 +49,25 @@ class Configs(ArgParser):
             type=str,
             required=True,
             help=(
-                "Deployment configurations allow for multiple instances of the rsyncdirector to be "
+                "Deployment configurations allow for multiple instances of the syncdirector to be "
                 "running on an individual host at the same time.  This is achieved through the use of "
                 "a systemd service template.  This configuration defines the systemd serivce instance "
                 "for this deployment."
             ),
         )
         Configs.parser.add_argument(
-            "--local-rsyncdirector-config-file-path",
+            "--local-syncdirector-config-file-path",
             "-c",
             type=str,
             required=True,
-            help="Path on the local host to the rsyncdirector config file to be deployed to the installation host",
+            help="Path on the local host to the syncdirector config file to be deployed to the installation host",
         )
 
         Configs.parser.add_argument(
             "--clear-existing-configs",
             "-k",
             action="store_true",
-            help="Will clear any existing configs in the /etc/rsyncdirector dir on the installation host",
+            help="Will clear any existing configs in the /etc/syncdirector dir on the installation host",
         )
 
     @staticmethod
@@ -93,35 +93,35 @@ class Configs(ArgParser):
         if not result.ok:
             raise Exception(f"python is not installed; expected_path={args.remote_python_path}")
 
-        LinuxDistro.create_run_user(conn, args.remote_rsyncdirector_run_user)
-        rsyncdirector_config = Utils.load_yaml_file(args.local_rsyncdirector_config_file_path)
+        LinuxDistro.create_run_user(conn, args.remote_syncdirector_run_user)
+        syncdirector_config = Utils.load_yaml_file(args.local_syncdirector_config_file_path)
 
         remote_dirs = [REMOTE_LOG_DIR, REMOTE_CONFIG_DIR]
         # Only create another remote dir if there is a pid file dir defined in the config.
-        if "pid_file_dir" in rsyncdirector_config:
-            remote_dirs.append(rsyncdirector_config["pid_file_dir"])
+        if "pid_file_dir" in syncdirector_config:
+            remote_dirs.append(syncdirector_config["pid_file_dir"])
         for dir in remote_dirs:
             conn.run(f"mkdir -p {dir}")
-            conn.run(f"chown {args.remote_rsyncdirector_run_user}: {dir}")
+            conn.run(f"chown {args.remote_syncdirector_run_user}: {dir}")
             conn.run(f"chmod 755 {dir}")
 
         files = []
 
-        config_file_name = Path(args.local_rsyncdirector_config_file_path).name
+        config_file_name = Path(args.local_syncdirector_config_file_path).name
         remote_config_path = os.path.join(os.sep, REMOTE_CONFIG_DIR, config_file_name)
         files.append(
             {
-                "data": Utils.load_file(args.local_rsyncdirector_config_file_path),
+                "data": Utils.load_file(args.local_syncdirector_config_file_path),
                 "remote_path": os.path.join(os.sep, REMOTE_CONFIG_DIR, config_file_name),
-                "user_group": f"{args.remote_rsyncdirector_run_user}:",
+                "user_group": f"{args.remote_syncdirector_run_user}:",
                 "perms": "644",
             }
         )
 
         # Load, hydrate, and deploy configuration files. Some files have a
         # 'service_instance_identifier' added to it.  This enables us to run multiple instances of
-        # the rsyncdirector, each with different configs via the same systemd unit file.
-        env_tmpl_path = configs_dir / "etc" / "rsyncdirector" / "rsyncdirector.env.tmpl"
+        # the syncdirector, each with different configs via the same systemd unit file.
+        env_tmpl_path = configs_dir / "etc" / "syncdirector" / "syncdirector.env.tmpl"
         env_hydrated = Configs.load_and_hydrate_tmpl(
             env_tmpl_path, {"config_path": remote_config_path}
         )
@@ -131,14 +131,14 @@ class Configs(ArgParser):
                 "remote_path": os.path.join(
                     os.sep,
                     REMOTE_CONFIG_DIR,
-                    f"rsyncdirector-{args.service_instance_identifier}.env",
+                    f"syncdirector-{args.service_instance_identifier}.env",
                 ),
-                "user_group": f"{args.remote_rsyncdirector_run_user}:",
+                "user_group": f"{args.remote_syncdirector_run_user}:",
                 "perms": "644",
             }
         )
 
-        logrotate_tmpl_path = configs_dir / "etc" / "logrotate.d" / "rsyncdirector.tmpl"
+        logrotate_tmpl_path = configs_dir / "etc" / "logrotate.d" / "syncdirector.tmpl"
         logrotate_hydrated = Configs.load_and_hydrate_tmpl(
             logrotate_tmpl_path, {"id": args.service_instance_identifier}
         )
@@ -149,14 +149,14 @@ class Configs(ArgParser):
                     os.sep,
                     "etc",
                     "logrotate.d",
-                    f"rsyncdirector-{args.service_instance_identifier}",
+                    f"syncdirector-{args.service_instance_identifier}",
                 ),
                 "user_group": "root:",
                 "perms": "644",
             }
         )
 
-        run_sh_tmpl_path = configs_dir / "etc" / "rsyncdirector" / "rsyncdirector.sh.tmpl"
+        run_sh_tmpl_path = configs_dir / "etc" / "syncdirector" / "syncdirector.sh.tmpl"
         run_sh_hydrated = Configs.load_and_hydrate_tmpl(
             run_sh_tmpl_path,
             {"virt_env_parent_dir": args.remote_virt_env_dir},
@@ -164,27 +164,27 @@ class Configs(ArgParser):
         files.append(
             {
                 "data": run_sh_hydrated,
-                "remote_path": os.path.join(os.sep, REMOTE_CONFIG_DIR, "rsyncdirector.sh"),
-                "user_group": f"{args.remote_rsyncdirector_run_user}:",
+                "remote_path": os.path.join(os.sep, REMOTE_CONFIG_DIR, "syncdirector.sh"),
+                "user_group": f"{args.remote_syncdirector_run_user}:",
                 "perms": "744",
             }
         )
 
         unit_file_tmpl_path = (
-            configs_dir / "etc" / "systemd" / "system" / "rsyncdirector@.service.tmpl"
+            configs_dir / "etc" / "systemd" / "system" / "syncdirector@.service.tmpl"
         )
         unit_file_hydrated = Configs.load_and_hydrate_tmpl(
             unit_file_tmpl_path,
             {
-                "user": args.remote_rsyncdirector_run_user,
-                "group": args.remote_rsyncdirector_run_user,
+                "user": args.remote_syncdirector_run_user,
+                "group": args.remote_syncdirector_run_user,
             },
         )
         files.append(
             {
                 "data": unit_file_hydrated,
                 "remote_path": os.path.join(
-                    os.path.sep, "etc", "systemd", "system", "rsyncdirector@.service"
+                    os.path.sep, "etc", "systemd", "system", "syncdirector@.service"
                 ),
                 "user_group": "root:",
                 "perms": "644",
@@ -203,9 +203,9 @@ class Configs(ArgParser):
         conn.close()
 
         print(
-            f"\nrsyncdirector config installation on host [{args.installation_host}] is complete\n"
-            f"run 'systemctl start rsyncdirector@{args.service_instance_identifier}.service' to start\n"
-            f"and 'systemctl enable rsyncdirector@{args.service_instance_identifier}.service' to ensure it will start on boot",
+            f"\nsyncdirector config installation on host [{args.installation_host}] is complete\n"
+            f"run 'systemctl start syncdirector@{args.service_instance_identifier}.service' to start\n"
+            f"and 'systemctl enable syncdirector@{args.service_instance_identifier}.service' to ensure it will start on boot",
             flush=True,
         )
 

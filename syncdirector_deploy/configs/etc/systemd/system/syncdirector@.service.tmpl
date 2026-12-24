@@ -1,5 +1,5 @@
 [Unit]
-Description=RsyncDirector %i
+Description=SyncDirector %i
 After=network.target
 
 [Service]
@@ -7,12 +7,12 @@ After=network.target
 # See https://docs.python.org/2/using/cmdline.html#envvar-PYTHONUNBUFFERED
 Environment=PYTHONUNBUFFERED=true
 
-EnvironmentFile=/etc/rsyncdirector/rsyncdirector-%i.env
+EnvironmentFile=/etc/syncdirector/syncdirector-%i.env
 
 User=$user
 Group=$group
 
-ExecStart=/etc/rsyncdirector/rsyncdirector.sh
+ExecStart=/etc/syncdirector/syncdirector.sh
 
 Restart=on-failure
 
@@ -21,10 +21,10 @@ StartLimitInterval=60
 StartLimitBurst=5
 RestartSec=10
 
-StandardOutput=append:/var/log/rsyncdirector/rsyncdirector-%i.log
-StandardError=append:/var/log/rsyncdirector/rsyncdirector-%i.err
+StandardOutput=append:/var/log/syncdirector/syncdirector-%i.log
+StandardError=append:/var/log/syncdirector/syncdirector-%i.err
 
-SyslogIdentifier=rsyncdirector
+SyslogIdentifier=syncdirector
 
 [Install]
 WantedBy=multi-user.target
