@@ -3,8 +3,9 @@ Description=SyncDirector %i
 After=network.target
 
 [Service]
-# Note: setting PYTHONUNBUFFERED is necessary to see the output of this service in the journal
-# See https://docs.python.org/2/using/cmdline.html#envvar-PYTHONUNBUFFERED
+# Note: setting PYTHONUNBUFFERED is necessary to see the output of this service in the log files as
+# it is written.
+# See https://docs.python.org/3/using/cmdline.html#envvar-PYTHONUNBUFFERED
 Environment=PYTHONUNBUFFERED=true
 
 EnvironmentFile=/etc/syncdirector/syncdirector-%i.env
@@ -12,11 +13,15 @@ EnvironmentFile=/etc/syncdirector/syncdirector-%i.env
 User=$user
 Group=$group
 
-ExecStart=/etc/syncdirector/syncdirector.sh
+ExecStart=$virt_env_dir/bin/syncdirector
+
+# See the syncdirector README's "systemd".
+KillMode=mixed
 
 Restart=on-failure
 
-TimeoutStopSec=60
+# TimeoutStopSec depends on each config's metrics.linger, so it is set in each instance's
+# syncdirector@<id>.service.d/timeout.conf drop-in.
 StartLimitInterval=60
 StartLimitBurst=5
 RestartSec=10

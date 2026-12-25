@@ -59,7 +59,7 @@ class Python(ArgParser):
 
     @staticmethod
     def install(args: argparse.Namespace, logger: Logger) -> None:
-        logger.info("installing Python; args={args}")
+        logger.info(f"installing Python; args={args}")
         conn = Utils.get_connection(args.installation_host, args.installation_user)
 
         with tempfile.TemporaryDirectory() as temp_dir:

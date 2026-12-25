@@ -5,9 +5,11 @@
 # All rights reserved.
 
 import os
+import shlex
 import sys
 from argparse import ArgumentParser, Namespace, ArgumentDefaultsHelpFormatter
 from fabric import Connection
+from io import StringIO
 from logging import Logger
 from pathlib import Path
 from syncdirector_deploy.argparser import ArgParser
@@ -33,7 +35,11 @@ class Ssh(ArgParser):
             "-g",
             type=str,
             nargs="+",
-            help="A space-separated list of hosts",
+            required=True,
+            help=(
+                "A space-separated list of hosts, each the address of a syncdirector hosts entry "
+                "written exactly as the config writes it"
+            ),
         )
         parent_args.append(hosts_arg)
 
@@ -84,47 +90,67 @@ class Ssh(ArgParser):
         logger.info("Ssh.add_known_host_keys")
         conn = Utils.get_connection(args.installation_host, args.installation_user)
         user = args.remote_syncdirector_run_user
-        host = args.installation_host
+        installation_host = args.installation_host
 
-        def add_key(conn: Connection, host: str, port: str, type: str) -> None:
-            opts = [f"-p {port}"]
-            if type != "all":
-                opts.append(f"-t {type}")
-            opts = " ".join(opts)
-            cmd = f"ssh-keyscan {opts} -H {host}"
-            result = conn.sudo(cmd, user=user, warn=True, hide=False)
+        opts = [f"-p {shlex.quote(args.port)}"]
+        if not (len(args.type) == 1 and args.type[0] == "all"):
+            opts.append(f"-t {shlex.quote(','.join(args.type))}")
+        opts = " ".join(opts)
+
+        # Every host's keys are confirmed before any are written, so that rejecting one host's keys
+        # leaves known_hosts unchanged.
+        host_keys = {}
+        for host in args.hosts:
+            cmd = f"ssh-keyscan {opts} -H {shlex.quote(host)}"
+            result = conn.sudo(cmd, user=user, warn=True, hide=True)
             if not result.ok:
                 raise Exception(f"executing ssh-keyscan; cmd={cmd}, result={result}")
-
-            keys = result.stdout
-            if keys == "":
+            keys = [line for line in result.stdout.splitlines() if line.strip() != ""]
+            if not keys:
                 raise Exception(f"empty key return from ssh-keyscan; cmd={cmd}, result={result}")
-            keys = keys.split("\n")
-            home = Ssh.get_home(conn, host, user)
-            known_hosts_path = os.path.join(os.path.sep, home, ".ssh", "known_hosts")
-            for key in keys:
-                conn.sudo(f'echo "{key}" >> {known_hosts_path}', user=user)
 
-        confirmation = (
-            input(
-                f"Adding host keys for {user}@{host} fory hosts={args.hosts}\n"
-                "This operation will REMOVE ALL existing keys for the provided hosts before adding new keys\n"
-                "Do you want to continue? (yes/no): "
+            result = conn.run(
+                "ssh-keygen -lf -", in_stream=StringIO("\n".join(keys) + "\n"), warn=True, hide=True
             )
-            .lower()
-            .strip()
-        )
-        if confirmation != "yes":
-            logger.info(f"Exiting without adding known host keys; {user}@{host} hosts={args.hosts}")
-            sys.exit(0)
+            if not result.ok:
+                raise Exception(f"getting fingerprints; host={host}, result={result}")
+            print(f"\nhost keys for host={host}, port={args.port}:")
+            print(result.stdout, flush=True)
 
-        for host in args.hosts:
-            conn.sudo(f"ssh-keygen -R {host}", user=user)
-            if len(args.type) == 1 and args.type[0] == "all":
-                add_key(conn, host, args.port, "all")
-                continue
-            for t in args.type:
-                add_key(conn, host, args.port, t)
+            # Compared with `ssh-keygen -lf` on the host's own public keys, as the syncdirector
+            # README's "Preparing SSH access to a lock host" asks.
+            confirmation = (
+                input(
+                    f"Do these fingerprints match {host}'s own host keys? Existing entries for "
+                    f"{host} in {user}@{installation_host}'s known_hosts will be REMOVED. "
+                    "(yes/no): "
+                )
+                .lower()
+                .strip()
+            )
+            if confirmation != "yes":
+                logger.info(
+                    f"Exiting without adding known host keys; {user}@{installation_host} "
+                    f"hosts={args.hosts}"
+                )
+                sys.exit(0)
+            host_keys[host] = keys
+
+        home = Ssh.get_home(conn, installation_host, user)
+        ssh_dir = os.path.join(os.path.sep, home, ".ssh")
+        known_hosts_path = os.path.join(ssh_dir, "known_hosts")
+        # A new user has no ~/.ssh, and ssh-keygen -R fails on a missing known_hosts.
+        conn.sudo(f"mkdir -p -m 700 {shlex.quote(ssh_dir)}", user=user)
+        conn.sudo(f"touch {shlex.quote(known_hosts_path)}", user=user)
+
+        for host, keys in host_keys.items():
+            # A non-22 port's key is stored under the bracketed name.
+            name = host if args.port == "22" else f"[{host}]:{args.port}"
+            conn.sudo(
+                f"ssh-keygen -f {shlex.quote(known_hosts_path)} -R {shlex.quote(name)}", user=user
+            )
+            for key in keys:
+                conn.sudo(f"echo {shlex.quote(key)} >> {shlex.quote(known_hosts_path)}", user=user)
 
     @staticmethod
     def get_home(conn: Connection, host: str, user: str) -> str:
