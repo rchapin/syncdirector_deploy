@@ -1,25 +1,29 @@
-# RsyncDirector Deployment
+# SyncDirector Deployment
 
-A command line program for automating the deployment of [`rsyncdirector`](https://github.com/rchapin/rsyncdirector) instances.
+A command line program that installs [`syncdirector`](https://github.com/rchapin/syncdirector) on an instance host: Python, the `syncdirector` package, and one or more `syncdirector@<id>` `systemd` instances.
 
-## Install RsyncDirector Deployment
+It prepares only the instance host, and only for a clean install. Lock hosts, and the lock directories on the instance host, are prepared as the syncdirector README's [Lock host requirements](https://github.com/rchapin/syncdirector#lock-host-requirements) describes. Validating a config, and a dry-run after deploying (see the syncdirector README's [Dry-run](https://github.com/rchapin/syncdirector#dry-run)), are left to the operator.
+
+## Install SyncDirector Deployment
 
 ### Create a Virtual Environment
 1. Ensure that there is a compatible version of Python installed. See `pyproject.toml` for details.
 
 1. Export the path to the Python interpreter and the path to the virtenv and create and source the virtenv.
     ```
-    export PYTHON_PATH=<path-to-your-interpreter>
-    export VIRT_ENV_PATH=<path-to-virt-env-parent-dir>
+    export PYTHON_PATH=<path-to-your-interpreter> && export VIRT_ENV_PATH=<path-to-virt-env-parent-dir>
+    ```
+
+    ```
     $PYTHON_PATH -mvenv $VIRT_ENV_PATH
     . $VIRT_ENV_PATH/bin/activate
     ```
 
-### Install install from PyPi or build and install from the `.whl` file.
+### Install from PyPi or build and install from the `.whl` file.
 
 #### From PyPi
 ```
-pip install rsyncdirector_deploy
+pip install syncdirector_deploy
 ```
 
 #### Build and Install from Wheel
@@ -33,48 +37,108 @@ pip install rsyncdirector_deploy
 
 1. Install the wheel file
     ```
-    pip install ./dist/rsyncdirector_deploy-<version>-py3-none-any.whl
+    export VERSION=<version>
     ```
 
-1. Run `rsyncdirector_deploy -h` to confirm installation and to see details on how to run it.
+    ```
+    pip install ./dist/syncdirector_deploy-$VERSION-py3-none-any.whl
+    ```
+
+1. Run `syncdirector_deploy -h` to confirm installation and to see details on how to run it.
 
 ### Distribute SSH Keys
-The `rsyncdirector_deploy` program uses the Python [Fabric](https://www.fabfile.org/) library which depends on the Python [Paramiko](https://www.paramiko.org/) library for the core SSH protocol implementation to run commands on the remote hosts over SSH.  SSH connections are currently authenticated using passphrase-less SSH keys.
+The `syncdirector_deploy` program uses the Python [Fabric](https://www.fabfile.org/) library which depends on the Python [Paramiko](https://www.paramiko.org/) library for the core SSH protocol implementation to run commands on the remote hosts over SSH.  SSH connections are currently authenticated using passphrase-less SSH keys.
 
-1. Distribute public SSH keys for the user under which you will run the deployment program on your localhost to the `root` user on the hosts on which you want to install `rsyncdirector`.
+1. Distribute public SSH keys for the user under which you will run the deployment program on your localhost to the `root` user on the hosts on which you want to install `syncdirector`.
 
-## Using the Deployment Tool to Install RsyncDirector
-Following is an outline of the operations and commands required to run `rynscdirector`.  The `rsyncdirector_deployment` tool automates all of the following operations except the distribution of keys.
+## Deploying SyncDirector to an Instance Host
 
-1. Create an `rsyncdirector.yaml` config file to define the data that you want to `rsync`.  See the [`rsyncdirector.yaml` file](https://github.com/rchapin/rsyncdirector/blob/main/rsyncdirector/resources/rsyncdirector.yaml) for a complete example with explanation.
+This assumes that you have done [Install SyncDirector Deployment](https://github.com/rchapin/syncdirector_deploy#install-syncdirector-deployment) and [Distribute SSH Keys](https://github.com/rchapin/syncdirector_deploy#distribute-ssh-keys), and activated the virtual environment.
 
-1. Install Python on the target host:
+Each step names the required command. Run that command with `-h` and choose its options before running it.
+
+The run user (`-u`, `syncdirector` by default) is the user the `systemd` unit runs `syncdirector` as. Every step that takes `-u` must be given the same run user. It MUST be able to do everything its jobs' commands do, such as reading all of the data to be synced. See the syncdirector README's [Writing local commands](https://github.com/rchapin/syncdirector#writing-local-commands).
+
+1. Write a `syncdirector` config. See the annotated [example config file](https://github.com/rchapin/syncdirector/blob/main/syncdirector/resources/syncdirector.yaml).
+
+1. If the instance host already has a Python version that `syncdirector` supports (see `requires-python` in its [pyproject.toml](https://github.com/rchapin/syncdirector/blob/main/pyproject.toml)), skip this step. Otherwise, compile and install Python on the instance host, under `/usr/local/python-<python-version>`, with `syncdirector_deploy python`.
+
+1. Install the config, the run user, and the `systemd` and `logrotate` files (see [What is installed](https://github.com/rchapin/syncdirector_deploy#what-is-installed)) with `syncdirector_deploy syncdirector configs`.
+
+1. Install the `syncdirector` application into a virtual environment, from a wheel with `syncdirector_deploy syncdirector install wheel` or from a package index with `syncdirector_deploy syncdirector install package-index`.
+
+1. If the config has `hosts` entries, prepare SSH access to each lock host. See [Adding lock host keys](https://github.com/rchapin/syncdirector_deploy#adding-lock-host-keys).
+
+1. Start the instance, and enable it to start on boot. `SERVICE_ID` is the `configs` step's service instance identifier, which names the `systemd` instance, `syncdirector@$SERVICE_ID`.
     ```
-    rsyncdirector_deploy python -h
+    export INSTALL_HOST=<instance-host> && export SERVICE_ID=<service-instance-identifier>
     ```
 
-1. Install `rsyncdirector` configs on the target host and optionally create an `rsyncdirector` user under which the application will run.  The user under which `rsyncdirector` runs MUST have read access to all data to be `rsync`ed.  In many cases, this can just be the `root` user to avoid having to create an additional user and ensure that the user has read access to all of the source data.
     ```
-    rsyncdirector_deploy rsyncdirector configs -h
-    ```
-
-1. Install the `rsyncdirector` application
-    ```
-    rsyncdirector_deploy rsyncdirector install -h
+    ssh root@$INSTALL_HOST "systemctl start syncdirector@$SERVICE_ID.service && systemctl enable syncdirector@$SERVICE_ID.service"
     ```
 
-1. Distribute SSH keys for the aforementioned user to the remote host(s) to which you will be syncing data
-    Create ssh key pairs for the aforementioned user under which the `rsyncdirector` will run and distribute the public keys to the users on the remote hosts to which you will be syncing data.
+One host can run several instances, each with its own config and service instance identifier.
 
-    Best practice is to create a non-root user on the remote host to which data will be synced and then have create an `rsyncdirector` configuration that connects using that user.
+### Adding lock host keys
 
-    For example: in order to be able to read any files on the source host, run the `rsyncdirector` as root.  On the remote host to which data is to be synced create a `backup` user and create a directory where the `backup` users has `r-w-x` permissions.  Create an ssh key-pair for the `root` user on the localhost and distribute the public key to the remote host adding it to the `backup` user's `authorized_keys` file.
+`syncdirector` never adds a host key, so each lock host's key must already be in the run user's `~/.ssh/known_hosts` (see the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host)). `syncdirector_deploy syncdirector ssh add-known-host-keys` scans each host from the instance host, prints its fingerprints, and asks you to confirm them before it removes the host's existing entries and writes the new ones. Before answering `yes`, compare them with the lock host's own (`ssh-keygen -lf` on its host public keys). Give each host as the `address` of its `hosts` entry, exactly as the config writes it, and the entry's `port`.
+
+Setting up the run user's key and the lock host's `authorized_keys` is outside this tool. Then check the login as the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host) describes.
+
+### What is installed
+
+| Path | Owner | Mode |
+|---|---|---|
+| `/etc/syncdirector` | `root:` | 755 |
+| `/etc/syncdirector/<config>.yaml`, `/etc/syncdirector/syncdirector-<id>.env` | `root:` | 644 |
+| `/etc/syncdirector/syncdirector-<instance_id>.pid`, when the config's `pid_file_dir` is absent or is `/etc/syncdirector` | run user | 644 |
+| the config's `pid_file_dir`, when it is another directory | run user | 755 |
+| `/var/log/syncdirector` | run user | 755 |
+| `/etc/logrotate.d/syncdirector-<id>` | `root:` | 644 |
+| `/etc/systemd/system/syncdirector@.service` | `root:` | 644 |
+| `/etc/systemd/system/syncdirector@<id>.service.d/timeout.conf` | `root:` | 644 |
+
+`<id>` is `--service-instance-identifier`, and `<instance_id>` is the config's `instance_id`, which `syncdirector` uses to name its pid file. `/etc/syncdirector` is root-owned so that the run user cannot change its own config or env file.
+
+The env file sets only `SYNCDIRECTOR_CONFIG`. The unit runs `/usr/local/syncdirector/bin/syncdirector` with `KillMode=mixed` (see the syncdirector README's [Running under a service manager](https://github.com/rchapin/syncdirector#running-under-a-service-manager)). Each instance's `timeout.conf` sets `TimeoutStopSec` to the config's `shutdown_timeout` plus its `metrics.linger` plus 30, so that `systemd` does not kill `syncdirector` while it lingers. See the syncdirector [example config](https://github.com/rchapin/syncdirector/blob/main/syncdirector/resources/syncdirector.yaml) for both keys.
+
+### Logs
+
+An instance does not log to the journal. Its stdout and stderr go to `/var/log/syncdirector/syncdirector-<id>.log` and `/var/log/syncdirector/syncdirector-<id>.err`, which `logrotate` rotates and compresses. To search a log and its rotated copies, use `zgrep`, which reads compressed and plain files alike.
 
 ## Development
-Do the following if you want to develop and debug the installation scripts using VSCode.
 
-1. Create a virtual environment as described in the Setup section above.
-1. Pip install the additional `requirements_dev.txt` dependencies.
-1. Add the `deployment` directory to VSCode.
-1. Click on the Debug tab and select from one of the launch configuratons defined in the `launch.json` file.  You must have the `main.py` file selected in the IDE before clicking on the Debug play button.
+This assumes that you have done [Create a Virtual Environment](https://github.com/rchapin/syncdirector_deploy#create-a-virtual-environment) and activated it.
 
+1. Install the dependencies:
+    ```
+    pip install -r requirements.txt -r requirements_dev.txt
+    ```
+
+1. Open the repository root in VSCode and select the virtual environment's interpreter.
+
+1. Create `.vscode/launch.json` with one configuration per command you want to debug. `args` is the command line that follows `syncdirector_deploy`, one item per word. For example, for the `configs` step:
+    ```json
+    {
+      "version": "0.2.0",
+      "configurations": [
+        {
+          "name": "syncdirector configs",
+          "type": "debugpy",
+          "request": "launch",
+          "module": "syncdirector_deploy.main",
+          "cwd": "${workspaceFolder}",
+          "args": [
+            "syncdirector", "configs",
+            "-o", "<instance-host>",
+            "-p", "/usr/local/python-<python-version>/bin/python3",
+            "-i", "<service-instance-identifier>",
+            "-c", "<local-path-to-config>"
+          ]
+        }
+      ]
+    }
+    ```
+
+1. Select the configuration in the Run and Debug view and start it.

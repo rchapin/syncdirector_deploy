@@ -7,6 +7,9 @@
 from __future__ import annotations
 
 import os
+import posixpath
+import re
+import shlex
 import string
 import sys
 from argparse import ArgumentDefaultsHelpFormatter, Namespace
@@ -17,10 +20,16 @@ from typing import Dict
 
 from fabric import Connection
 
-from rsyncdirector_deploy.argparser import ArgParser
-from rsyncdirector_deploy.consts import REMOTE_CONFIG_DIR, REMOTE_LOG_DIR
-from rsyncdirector_deploy.deploy.linux import LinuxDistro
-from rsyncdirector_deploy.deploy.utils import Utils
+from syncdirector_deploy.argparser import ArgParser
+from syncdirector_deploy.consts import (
+    REMOTE_CONFIG_DIR,
+    REMOTE_LOG_DIR,
+    STOP_TIMEOUT_MARGIN,
+    SYNC_DIRECTOR_METRICS_LINGER_DEFAULT,
+    SYNC_DIRECTOR_SHUTDOWN_TIMEOUT_DEFAULT,
+)
+from syncdirector_deploy.deploy.linux import LinuxDistro
+from syncdirector_deploy.deploy.utils import Utils
 
 
 class Configs(ArgParser):
@@ -49,30 +58,51 @@ class Configs(ArgParser):
             type=str,
             required=True,
             help=(
-                "Deployment configurations allow for multiple instances of the rsyncdirector to be "
+                "Deployment configurations allow for multiple instances of the syncdirector to be "
                 "running on an individual host at the same time.  This is achieved through the use of "
                 "a systemd service template.  This configuration defines the systemd serivce instance "
                 "for this deployment."
             ),
         )
         Configs.parser.add_argument(
-            "--local-rsyncdirector-config-file-path",
+            "--local-syncdirector-config-file-path",
             "-c",
             type=str,
             required=True,
-            help="Path on the local host to the rsyncdirector config file to be deployed to the installation host",
+            help="Path on the local host to the syncdirector config file to be deployed to the installation host",
         )
 
         Configs.parser.add_argument(
             "--clear-existing-configs",
             "-k",
             action="store_true",
-            help="Will clear any existing configs in the /etc/rsyncdirector dir on the installation host",
+            help="Will clear any existing configs in the /etc/syncdirector dir on the installation host",
         )
 
     @staticmethod
     def install(args: Namespace, logger: Logger):
         logger.info("Configs.install")
+        run_user = args.remote_syncdirector_run_user
+        instance = args.service_instance_identifier
+
+        # Everything read from the config is checked before anything is written to the host.
+        syncdirector_config = Utils.load_yaml_file(args.local_syncdirector_config_file_path)
+        if not isinstance(syncdirector_config, dict):
+            raise Exception(
+                f"config is not a mapping; path={args.local_syncdirector_config_file_path}"
+            )
+        timeout_stop_sec = Configs.get_timeout_stop_sec(syncdirector_config)
+        pid_file_dir = syncdirector_config.get("pid_file_dir", REMOTE_CONFIG_DIR)
+        if not isinstance(pid_file_dir, str):
+            raise Exception(f"pid_file_dir is not a string; pid_file_dir={pid_file_dir!r}")
+        pid_file_dir = posixpath.normpath(pid_file_dir)
+        pid_file_path = None
+        if pid_file_dir == REMOTE_CONFIG_DIR:
+            pid_file_path = posixpath.join(
+                REMOTE_CONFIG_DIR,
+                f"syncdirector-{Configs.get_instance_id(syncdirector_config)}.pid",
+            )
+
         conn = Utils.get_connection(args.installation_host, args.installation_user)
 
         if args.clear_existing_configs:
@@ -93,35 +123,42 @@ class Configs(ArgParser):
         if not result.ok:
             raise Exception(f"python is not installed; expected_path={args.remote_python_path}")
 
-        LinuxDistro.create_run_user(conn, args.remote_rsyncdirector_run_user)
-        rsyncdirector_config = Utils.load_yaml_file(args.local_rsyncdirector_config_file_path)
+        LinuxDistro.create_run_user(conn, run_user)
 
-        remote_dirs = [REMOTE_LOG_DIR, REMOTE_CONFIG_DIR]
-        # Only create another remote dir if there is a pid file dir defined in the config.
-        if "pid_file_dir" in rsyncdirector_config:
-            remote_dirs.append(rsyncdirector_config["pid_file_dir"])
-        for dir in remote_dirs:
-            conn.run(f"mkdir -p {dir}")
-            conn.run(f"chown {args.remote_rsyncdirector_run_user}: {dir}")
-            conn.run(f"chmod 755 {dir}")
+        # The config dir is root-owned so that the run user cannot change its own config or env
+        # file, and so that no other user can plant a symlink at the pid file path.
+        remote_dirs = [(REMOTE_CONFIG_DIR, "root:"), (REMOTE_LOG_DIR, f"{run_user}:")]
+        if pid_file_path is None:
+            remote_dirs.append((pid_file_dir, f"{run_user}:"))
+        for dir, user_group in remote_dirs:
+            conn.run(f"mkdir -p {shlex.quote(dir)}")
+            conn.run(f"chown {user_group} {shlex.quote(dir)}")
+            conn.run(f"chmod 755 {shlex.quote(dir)}")
+
+        # syncdirector opens its pid file with O_CREAT, which it cannot do in the root-owned config
+        # dir. touch keeps the pid of an instance that is already running.
+        if pid_file_path is not None:
+            conn.run(f"touch {shlex.quote(pid_file_path)}")
+            conn.run(f"chown {run_user}: {shlex.quote(pid_file_path)}")
+            conn.run(f"chmod 644 {shlex.quote(pid_file_path)}")
 
         files = []
 
-        config_file_name = Path(args.local_rsyncdirector_config_file_path).name
+        config_file_name = Path(args.local_syncdirector_config_file_path).name
         remote_config_path = os.path.join(os.sep, REMOTE_CONFIG_DIR, config_file_name)
         files.append(
             {
-                "data": Utils.load_file(args.local_rsyncdirector_config_file_path),
-                "remote_path": os.path.join(os.sep, REMOTE_CONFIG_DIR, config_file_name),
-                "user_group": f"{args.remote_rsyncdirector_run_user}:",
+                "data": Utils.load_file(args.local_syncdirector_config_file_path),
+                "remote_path": remote_config_path,
+                "user_group": "root:",
                 "perms": "644",
             }
         )
 
         # Load, hydrate, and deploy configuration files. Some files have a
         # 'service_instance_identifier' added to it.  This enables us to run multiple instances of
-        # the rsyncdirector, each with different configs via the same systemd unit file.
-        env_tmpl_path = configs_dir / "etc" / "rsyncdirector" / "rsyncdirector.env.tmpl"
+        # the syncdirector, each with different configs via the same systemd unit file.
+        env_tmpl_path = configs_dir / "etc" / "syncdirector" / "syncdirector.env.tmpl"
         env_hydrated = Configs.load_and_hydrate_tmpl(
             env_tmpl_path, {"config_path": remote_config_path}
         )
@@ -131,17 +168,15 @@ class Configs(ArgParser):
                 "remote_path": os.path.join(
                     os.sep,
                     REMOTE_CONFIG_DIR,
-                    f"rsyncdirector-{args.service_instance_identifier}.env",
+                    f"syncdirector-{instance}.env",
                 ),
-                "user_group": f"{args.remote_rsyncdirector_run_user}:",
+                "user_group": "root:",
                 "perms": "644",
             }
         )
 
-        logrotate_tmpl_path = configs_dir / "etc" / "logrotate.d" / "rsyncdirector.tmpl"
-        logrotate_hydrated = Configs.load_and_hydrate_tmpl(
-            logrotate_tmpl_path, {"id": args.service_instance_identifier}
-        )
+        logrotate_tmpl_path = configs_dir / "etc" / "logrotate.d" / "syncdirector.tmpl"
+        logrotate_hydrated = Configs.load_and_hydrate_tmpl(logrotate_tmpl_path, {"id": instance})
         files.append(
             {
                 "data": logrotate_hydrated,
@@ -149,43 +184,54 @@ class Configs(ArgParser):
                     os.sep,
                     "etc",
                     "logrotate.d",
-                    f"rsyncdirector-{args.service_instance_identifier}",
+                    f"syncdirector-{instance}",
                 ),
                 "user_group": "root:",
                 "perms": "644",
             }
         )
 
-        run_sh_tmpl_path = configs_dir / "etc" / "rsyncdirector" / "rsyncdirector.sh.tmpl"
-        run_sh_hydrated = Configs.load_and_hydrate_tmpl(
-            run_sh_tmpl_path,
-            {"virt_env_parent_dir": args.remote_virt_env_dir},
-        )
-        files.append(
-            {
-                "data": run_sh_hydrated,
-                "remote_path": os.path.join(os.sep, REMOTE_CONFIG_DIR, "rsyncdirector.sh"),
-                "user_group": f"{args.remote_rsyncdirector_run_user}:",
-                "perms": "744",
-            }
-        )
-
         unit_file_tmpl_path = (
-            configs_dir / "etc" / "systemd" / "system" / "rsyncdirector@.service.tmpl"
+            configs_dir / "etc" / "systemd" / "system" / "syncdirector@.service.tmpl"
         )
         unit_file_hydrated = Configs.load_and_hydrate_tmpl(
             unit_file_tmpl_path,
             {
-                "user": args.remote_rsyncdirector_run_user,
-                "group": args.remote_rsyncdirector_run_user,
+                "user": run_user,
+                "group": run_user,
+                "virt_env_dir": args.remote_virt_env_dir,
             },
         )
         files.append(
             {
                 "data": unit_file_hydrated,
                 "remote_path": os.path.join(
-                    os.path.sep, "etc", "systemd", "system", "rsyncdirector@.service"
+                    os.path.sep, "etc", "systemd", "system", "syncdirector@.service"
                 ),
+                "user_group": "root:",
+                "perms": "644",
+            }
+        )
+
+        drop_in_tmpl_path = (
+            configs_dir
+            / "etc"
+            / "systemd"
+            / "system"
+            / "syncdirector@.service.d"
+            / "timeout.conf.tmpl"
+        )
+        drop_in_hydrated = Configs.load_and_hydrate_tmpl(
+            drop_in_tmpl_path, {"timeout_stop_sec": timeout_stop_sec}
+        )
+        drop_in_dir = os.path.join(
+            os.path.sep, "etc", "systemd", "system", f"syncdirector@{instance}.service.d"
+        )
+        conn.run(f"mkdir -p {drop_in_dir}")
+        files.append(
+            {
+                "data": drop_in_hydrated,
+                "remote_path": os.path.join(drop_in_dir, "timeout.conf"),
                 "user_group": "root:",
                 "perms": "644",
             }
@@ -203,11 +249,44 @@ class Configs(ArgParser):
         conn.close()
 
         print(
-            f"\nrsyncdirector config installation on host [{args.installation_host}] is complete\n"
-            f"run 'systemctl start rsyncdirector@{args.service_instance_identifier}.service' to start\n"
-            f"and 'systemctl enable rsyncdirector@{args.service_instance_identifier}.service' to ensure it will start on boot",
+            f"\nsyncdirector config installation on host [{args.installation_host}] is complete\n"
+            f"run 'systemctl start syncdirector@{instance}.service' to start\n"
+            f"and 'systemctl enable syncdirector@{instance}.service' to ensure it will start on boot",
             flush=True,
         )
+
+    @staticmethod
+    def get_timeout_stop_sec(syncdirector_config: Dict) -> int:
+        shutdown_timeout = syncdirector_config.get(
+            "shutdown_timeout", SYNC_DIRECTOR_SHUTDOWN_TIMEOUT_DEFAULT
+        )
+        # bool is a subclass of int, and syncdirector rejects it.
+        if (
+            not isinstance(shutdown_timeout, int)
+            or isinstance(shutdown_timeout, bool)
+            or shutdown_timeout < 1
+        ):
+            raise Exception(
+                "shutdown_timeout is not a whole number of at least 1; "
+                f"shutdown_timeout={shutdown_timeout!r}"
+            )
+        metrics = syncdirector_config.get("metrics", {})
+        if not isinstance(metrics, dict):
+            raise Exception(f"metrics is not a mapping; metrics={metrics!r}")
+        linger = metrics.get("linger", SYNC_DIRECTOR_METRICS_LINGER_DEFAULT)
+        if not isinstance(linger, int) or isinstance(linger, bool) or linger < 0:
+            raise Exception(
+                f"metrics.linger is not a whole number of at least 0; linger={linger!r}"
+            )
+        return shutdown_timeout + linger + STOP_TIMEOUT_MARGIN
+
+    @staticmethod
+    def get_instance_id(syncdirector_config: Dict) -> str:
+        instance_id = syncdirector_config.get("instance_id")
+        # syncdirector's Id pattern (syncdirector/lib/config.py); it names the pid file.
+        if not isinstance(instance_id, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", instance_id):
+            raise Exception(f"instance_id is missing or invalid; instance_id={instance_id!r}")
+        return instance_id
 
     @staticmethod
     def load_and_hydrate_tmpl(tmpl_file_path: Path, data: Dict) -> str:

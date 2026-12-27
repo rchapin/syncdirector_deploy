@@ -13,8 +13,8 @@ from logging import Logger
 import requests
 from invoke import run
 
-from rsyncdirector_deploy.argparser import ArgParser
-from rsyncdirector_deploy.deploy.utils import Utils
+from syncdirector_deploy.argparser import ArgParser
+from syncdirector_deploy.deploy.utils import Utils
 
 REMOTE_PARENT_DIR_DEFAULT = "/usr/local"
 
@@ -59,7 +59,7 @@ class Python(ArgParser):
 
     @staticmethod
     def install(args: argparse.Namespace, logger: Logger) -> None:
-        logger.info("installing Python; args={args}")
+        logger.info(f"installing Python; args={args}")
         conn = Utils.get_connection(args.installation_host, args.installation_user)
 
         with tempfile.TemporaryDirectory() as temp_dir:

@@ -15,9 +15,9 @@ from typing import List
 
 from fabric import Connection
 
-from rsyncdirector_deploy.argparser import ArgParser
-from rsyncdirector_deploy.deploy.linux import LinuxDistro
-from rsyncdirector_deploy.deploy.utils import Utils
+from syncdirector_deploy.argparser import ArgParser
+from syncdirector_deploy.deploy.linux import LinuxDistro
+from syncdirector_deploy.deploy.utils import Utils
 
 REMOTE_VIRT_ENV_PARENT_DIR = "/usr/local"
 
@@ -35,7 +35,7 @@ class Install(ArgParser):
         # the new sub_parsers.
         Install.parser = subparsers.add_parser(
             "install",
-            help="Install the rsyncdirector application",
+            help="Install the syncdirector application",
             formatter_class=ArgumentDefaultsHelpFormatter,
         )
 
@@ -95,7 +95,7 @@ class Install(ArgParser):
             "-w",
             type=str,
             required=True,
-            help="Path to the rsyncdirector .whl file to be installed",
+            help="Path to the syncdirector .whl file to be installed",
         )
         wheel_parser.set_defaults(func=Install.install)
 
@@ -125,14 +125,14 @@ class Install(ArgParser):
         conn = Utils.get_connection(args.installation_host, args.installation_user)
 
         # Ensure that the required user and groups exist
-        LinuxDistro.create_run_user(conn, args.remote_rsyncdirector_run_user)
+        LinuxDistro.create_run_user(conn, args.remote_syncdirector_run_user)
         Install.stop_all_service_units(logger, conn)
         Install.create_virtualenv(
             conn,
             logger,
             args.remote_python_path,
             args.remote_virt_env_dir,
-            args.remote_rsyncdirector_run_user,
+            args.remote_syncdirector_run_user,
         )
 
         # Just call the virt env pip command directly to avoid having to source the virtl env
@@ -178,7 +178,7 @@ class Install(ArgParser):
                 else f"{protocol}//{path}"
             )
 
-        pkg = f"rsyncdirector=={args.version}" if args.version != "latest" else "rsyncdirector"
+        pkg = f"syncdirector=={args.version}" if args.version != "latest" else "syncdirector"
         pip_opts = []
         if url:
             pip_opts = [f"--index-url {url}"]
@@ -188,7 +188,7 @@ class Install(ArgParser):
         pip_cmd = f"{venv_pip} install {pkg} {pip_opts}"
         conn.sudo(
             pip_cmd,
-            user=args.remote_rsyncdirector_run_user,
+            user=args.remote_syncdirector_run_user,
             env={"INDEX_UID": username, "INDEX_PASSWD": password},
         )
 
@@ -200,15 +200,15 @@ class Install(ArgParser):
         remote_whl_file_path = os.path.join(os.path.sep, "var", "tmp", local_whl_file_name)
         conn.put(args.local_whl_file_path, remote_whl_file_path)
         conn.sudo(
-            f"{venv_pip} install {remote_whl_file_path}", user=args.remote_rsyncdirector_run_user
+            f"{venv_pip} install {remote_whl_file_path}", user=args.remote_syncdirector_run_user
         )
         conn.run(f"rm {remote_whl_file_path}")
 
     @staticmethod
     def stop_all_service_units(logger: Logger, conn: Connection) -> None:
-        result = conn.run("systemctl list-units 'rsyncdirector@*.service' --output=json-pretty", warn=True, hide=True)
+        result = conn.run("systemctl list-units 'syncdirector@*.service' --output=json-pretty", warn=True, hide=True)
         if result is None or not result.ok:
-            raise Exception(f"getting list of all rsyncdirector service units, result={result}")
+            raise Exception(f"getting list of all syncdirector service units, result={result}")
         units = json.loads(result.stdout)
 
         for unit in units:

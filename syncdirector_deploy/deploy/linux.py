@@ -114,4 +114,6 @@ class LinuxDistro(Enum):
             case _:
                 raise Exception(f"unknown distro; distro={distro}")
 
-        result = conn.run(cmd)
+        result = conn.run(cmd, warn=True)
+        if not result.ok:
+            raise Exception(f"installing packages; cmd={cmd}, result={result}")

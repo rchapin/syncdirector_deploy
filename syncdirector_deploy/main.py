@@ -9,9 +9,9 @@ import logging
 import os
 import sys
 
-# from rsyncdirector_deploy.argparser import ArgParser
-from rsyncdirector_deploy.deploy.python import Python
-from rsyncdirector_deploy.deploy.rsyncdirector import RsyncDirector
+# from syncdirector_deploy.argparser import ArgParser
+from syncdirector_deploy.deploy.python import Python
+from syncdirector_deploy.deploy.syncdirector import SyncDirector
 
 logging.basicConfig(
     format="%(asctime)s,%(levelname)s,%(module)s,[%(threadName)s],%(message)s",
@@ -28,7 +28,7 @@ def parse_args():
         "-o",
         type=str,
         required=True,
-        help="Hostname of machine onto which rsyncdirector is to be installed",
+        help="Hostname of machine onto which syncdirector is to be installed",
     )
     common.add_argument(
         "--installation-user",
@@ -42,7 +42,7 @@ def parse_args():
     )
 
     subparsers = top_parser.add_subparsers()
-    RsyncDirector.add_args(subparsers, [common])
+    SyncDirector.add_args(subparsers, [common])
     Python.add_args(subparsers, [common])
 
     # If the user has not provided any arguments at all, print the help.
