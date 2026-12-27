@@ -121,9 +121,37 @@ The env file sets only `SYNCDIRECTOR_CONFIG`. The unit runs `/usr/local/syncdire
 An instance does not log to the journal. Its stdout and stderr go to `/var/log/syncdirector/syncdirector-<id>.log` and `/var/log/syncdirector/syncdirector-<id>.err`, which `logrotate` rotates and compresses. Where the syncdirector README reads the log with `journalctl -u <unit>`, read these files and their rotated copies instead; `zgrep` reads compressed and plain files alike.
 
 ## Development
-Do the following if you want to develop and debug the installation scripts using VSCode.
 
-1. Create a virtual environment as described in [Create a Virtual Environment](#create-a-virtual-environment).
-1. Pip install the additional `requirements_dev.txt` dependencies.
-1. Add the `deployment` directory to VSCode.
-1. Click on the Debug tab and select from one of the launch configuratons defined in the `launch.json` file.  You must have the `main.py` file selected in the IDE before clicking on the Debug play button.
+This assumes that you have done [Create a Virtual Environment](#create-a-virtual-environment) and activated it.
+
+1. Install the dependencies:
+    ```
+    pip install -r requirements.txt -r requirements_dev.txt
+    ```
+
+1. Open the repository root in VSCode and select the virtual environment's interpreter.
+
+1. Create `.vscode/launch.json` with one configuration per command you want to debug. `args` is the command line that follows `syncdirector_deploy` in [Deploying SyncDirector to an Instance Host](#deploying-syncdirector-to-an-instance-host), one item per word, with the exported values written in. For example, for the `configs` step:
+    ```json
+    {
+      "version": "0.2.0",
+      "configurations": [
+        {
+          "name": "syncdirector configs",
+          "type": "debugpy",
+          "request": "launch",
+          "module": "syncdirector_deploy.main",
+          "cwd": "${workspaceFolder}",
+          "args": [
+            "syncdirector", "configs",
+            "-o", "<instance-host>",
+            "-p", "/usr/local/python-<python-version>/bin/python3",
+            "-i", "<service-instance-identifier>",
+            "-c", "<local-path-to-config>"
+          ]
+        }
+      ]
+    }
+    ```
+
+1. Select the configuration in the Run and Debug view and start it.
