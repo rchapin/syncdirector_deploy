@@ -53,67 +53,38 @@ The `syncdirector_deploy` program uses the Python [Fabric](https://www.fabfile.o
 
 ## Deploying SyncDirector to an Instance Host
 
-This assumes that you have done [Install SyncDirector Deployment](#install-syncdirector-deployment) and [Distribute SSH Keys](#distribute-ssh-keys), and activated the virtual environment. Each command's `-h` lists all of its options.
+This assumes that you have done [Install SyncDirector Deployment](#install-syncdirector-deployment) and [Distribute SSH Keys](#distribute-ssh-keys), and activated the virtual environment.
 
-The user under which `syncdirector` runs, `syncdirector` by default, MUST be able to do everything its jobs' commands do, such as reading all of the data to be synced. See the syncdirector README's [Writing local commands](https://github.com/rchapin/syncdirector#writing-local-commands).
+Each step names the required command. Run that command with `-h` and choose its options before running it.
+
+The run user (`-u`, `syncdirector` by default) is the user the `systemd` unit runs `syncdirector` as. Every step that takes `-u` must be given the same run user. It MUST be able to do everything its jobs' commands do, such as reading all of the data to be synced. See the syncdirector README's [Writing local commands](https://github.com/rchapin/syncdirector#writing-local-commands).
 
 1. Write a `syncdirector` config. See the annotated [example config file](https://github.com/rchapin/syncdirector/blob/main/syncdirector/resources/syncdirector.yaml).
 
-1. Export the values used by the following steps. `SERVICE_ID` names the `systemd` instance, `syncdirector@$SERVICE_ID`. One host can run several, each with its own config. `PYTHON_BIN` is the Python interpreter on the instance host: one already installed there, or `/usr/local/python-<python-version>/bin/python3` if the next step installs it.
-    ```
-    export INSTALL_HOST=<instance-host> && export SERVICE_ID=<service-instance-identifier> && export CONFIG_PATH=<local-path-to-config> && export PYTHON_BIN=<instance-host-python-path>
-    ```
+1. If the instance host already has a Python version that `syncdirector` supports (see `requires-python` in its [pyproject.toml](https://github.com/rchapin/syncdirector/blob/main/pyproject.toml)), skip this step. Otherwise, compile and install Python on the instance host, under `/usr/local/python-<python-version>`, with `syncdirector_deploy python`.
 
-1. If the instance host already has a Python version that `syncdirector` supports (see `requires-python` in its [pyproject.toml](https://github.com/rchapin/syncdirector/blob/main/pyproject.toml)), skip this step. Otherwise, compile and install Python on the instance host, under `/usr/local/python-$PYTHON_VERSION`:
-    ```
-    export PYTHON_URL=<python-source-tarball-url> && export PYTHON_MD5=<python-source-tarball-md5sum> && export PYTHON_VERSION=<python-version>
-    ```
+1. Install the config, the run user, and the `systemd` and `logrotate` files (see [What is installed](#what-is-installed)) with `syncdirector_deploy syncdirector configs`.
 
-    ```
-    syncdirector_deploy python -o $INSTALL_HOST -u $PYTHON_URL -m $PYTHON_MD5
-    ```
-
-1. Install the config, the run user, and the `systemd` and `logrotate` files (see [What is installed](#what-is-installed)). `--clear-existing-configs` (`-k`) first removes everything in `/etc/syncdirector` except `*.pid` files.
-    ```
-    syncdirector_deploy syncdirector configs -o $INSTALL_HOST -p $PYTHON_BIN -i $SERVICE_ID -c $CONFIG_PATH
-    ```
-
-1. Install the `syncdirector` application into a virtual environment at `/usr/local/syncdirector`, from a wheel:
-    ```
-    export WHL_PATH=<local-path-to-syncdirector-wheel>
-    ```
-
-    ```
-    syncdirector_deploy syncdirector install wheel -o $INSTALL_HOST -p $PYTHON_BIN -w $WHL_PATH
-    ```
-
-    or from a package index (`-h` lists the index URL, credentials, and version options):
-    ```
-    syncdirector_deploy syncdirector install package-index -o $INSTALL_HOST -p $PYTHON_BIN
-    ```
+1. Install the `syncdirector` application into a virtual environment, from a wheel with `syncdirector_deploy syncdirector install wheel` or from a package index with `syncdirector_deploy syncdirector install package-index`.
 
 1. If the config has `hosts` entries, prepare SSH access to each lock host. See [Adding lock host keys](#adding-lock-host-keys).
 
-1. Start the instance, and enable it to start on boot:
+1. Start the instance, and enable it to start on boot. `SERVICE_ID` is the `configs` step's service instance identifier, which names the `systemd` instance, `syncdirector@$SERVICE_ID`.
+    ```
+    export INSTALL_HOST=<instance-host> && export SERVICE_ID=<service-instance-identifier>
+    ```
+
     ```
     ssh root@$INSTALL_HOST "systemctl start syncdirector@$SERVICE_ID.service && systemctl enable syncdirector@$SERVICE_ID.service"
     ```
 
+One host can run several instances, each with its own config and service instance identifier.
+
 ### Adding lock host keys
 
-`syncdirector` never adds a host key, so each lock host's key must already be in the service user's `~/.ssh/known_hosts` (see the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host)). `ssh add-known-host-keys` scans each host from the instance host, prints its fingerprints, and asks you to confirm them before it removes the host's existing entries and writes the new ones. Before answering `yes`, compare them with the lock host's own (`ssh-keygen -lf` on its host public keys).
+`syncdirector` never adds a host key, so each lock host's key must already be in the run user's `~/.ssh/known_hosts` (see the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host)). `syncdirector_deploy syncdirector ssh add-known-host-keys` scans each host from the instance host, prints its fingerprints, and asks you to confirm them before it removes the host's existing entries and writes the new ones. Before answering `yes`, compare them with the lock host's own (`ssh-keygen -lf` on its host public keys). Give each host as the `address` of its `hosts` entry, exactly as the config writes it, and the entry's `port`.
 
-This assumes the values exported in [Deploying SyncDirector to an Instance Host](#deploying-syncdirector-to-an-instance-host). Give each host as the `address` of its `hosts` entry, exactly as the config writes it, and the entry's `port`:
-
-```
-export LOCK_ADDRESSES=<space-separated-hosts-entry-addresses> && export LOCK_PORT=<hosts-entry-port>
-```
-
-```
-syncdirector_deploy syncdirector ssh add-known-host-keys -o $INSTALL_HOST -g $LOCK_ADDRESSES -r $LOCK_PORT -t all
-```
-
-Setting up the service user's key and the lock host's `authorized_keys` is outside this tool. Then check the login as the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host) describes.
+Setting up the run user's key and the lock host's `authorized_keys` is outside this tool. Then check the login as the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host) describes.
 
 ### What is installed
 
@@ -147,7 +118,7 @@ This assumes that you have done [Create a Virtual Environment](#create-a-virtual
 
 1. Open the repository root in VSCode and select the virtual environment's interpreter.
 
-1. Create `.vscode/launch.json` with one configuration per command you want to debug. `args` is the command line that follows `syncdirector_deploy` in [Deploying SyncDirector to an Instance Host](#deploying-syncdirector-to-an-instance-host), one item per word, with the exported values written in. For example, for the `configs` step:
+1. Create `.vscode/launch.json` with one configuration per command you want to debug. `args` is the command line that follows `syncdirector_deploy`, one item per word. For example, for the `configs` step:
     ```json
     {
       "version": "0.2.0",
