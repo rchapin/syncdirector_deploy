@@ -53,7 +53,7 @@ The `syncdirector_deploy` program uses the Python [Fabric](https://www.fabfile.o
 
 ## Deploying SyncDirector to an Instance Host
 
-This assumes that you have done [Install SyncDirector Deployment](#install-syncdirector-deployment) and [Distribute SSH Keys](#distribute-ssh-keys), and activated the virtual environment.
+This assumes that you have done [Install SyncDirector Deployment](https://github.com/rchapin/syncdirector_deploy#install-syncdirector-deployment) and [Distribute SSH Keys](https://github.com/rchapin/syncdirector_deploy#distribute-ssh-keys), and activated the virtual environment.
 
 Each step names the required command. Run that command with `-h` and choose its options before running it.
 
@@ -63,11 +63,11 @@ The run user (`-u`, `syncdirector` by default) is the user the `systemd` unit ru
 
 1. If the instance host already has a Python version that `syncdirector` supports (see `requires-python` in its [pyproject.toml](https://github.com/rchapin/syncdirector/blob/main/pyproject.toml)), skip this step. Otherwise, compile and install Python on the instance host, under `/usr/local/python-<python-version>`, with `syncdirector_deploy python`.
 
-1. Install the config, the run user, and the `systemd` and `logrotate` files (see [What is installed](#what-is-installed)) with `syncdirector_deploy syncdirector configs`.
+1. Install the config, the run user, and the `systemd` and `logrotate` files (see [What is installed](https://github.com/rchapin/syncdirector_deploy#what-is-installed)) with `syncdirector_deploy syncdirector configs`.
 
 1. Install the `syncdirector` application into a virtual environment, from a wheel with `syncdirector_deploy syncdirector install wheel` or from a package index with `syncdirector_deploy syncdirector install package-index`.
 
-1. If the config has `hosts` entries, prepare SSH access to each lock host. See [Adding lock host keys](#adding-lock-host-keys).
+1. If the config has `hosts` entries, prepare SSH access to each lock host. See [Adding lock host keys](https://github.com/rchapin/syncdirector_deploy#adding-lock-host-keys).
 
 1. Start the instance, and enable it to start on boot. `SERVICE_ID` is the `configs` step's service instance identifier, which names the `systemd` instance, `syncdirector@$SERVICE_ID`.
     ```
@@ -109,7 +109,7 @@ An instance does not log to the journal. Its stdout and stderr go to `/var/log/s
 
 ## Development
 
-This assumes that you have done [Create a Virtual Environment](#create-a-virtual-environment) and activated it.
+This assumes that you have done [Create a Virtual Environment](https://github.com/rchapin/syncdirector_deploy#create-a-virtual-environment) and activated it.
 
 1. Install the dependencies:
     ```
