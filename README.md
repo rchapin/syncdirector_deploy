@@ -114,7 +114,7 @@ Setting up the service user's key and the lock host's `authorized_keys` is outsi
 
 `<id>` is `--service-instance-identifier`; `<instance_id>` is the config's `instance_id`, which `syncdirector` uses to name its pid file. `/etc/syncdirector` is root-owned so that the run user cannot change its own config or env file.
 
-The env file sets only `SYNCDIRECTOR_CONFIG`. The unit runs `/usr/local/syncdirector/bin/syncdirector` with `KillMode=mixed` (see the syncdirector README's [Running under a service manager](https://github.com/rchapin/syncdirector#running-under-a-service-manager)). Each instance's `timeout.conf` sets `TimeoutStopSec` to the config's `shutdown_timeout` (60 if absent) plus its `metrics.linger` (30 if absent) plus 30, so that `systemd` does not kill `syncdirector` while it lingers.
+The env file sets only `SYNCDIRECTOR_CONFIG`. The unit runs `/usr/local/syncdirector/bin/syncdirector` with `KillMode=mixed` (see the syncdirector README's [Running under a service manager](https://github.com/rchapin/syncdirector#running-under-a-service-manager)). Each instance's `timeout.conf` sets `TimeoutStopSec` to the config's `shutdown_timeout` plus its `metrics.linger` plus 30, so that `systemd` does not kill `syncdirector` while it lingers. See the syncdirector [example config](https://github.com/rchapin/syncdirector/blob/main/syncdirector/resources/syncdirector.yaml) for both keys.
 
 ### Logs
 

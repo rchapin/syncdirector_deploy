@@ -12,7 +12,7 @@ REMOTE_VIRT_ENV_DIR = "/usr/local/syncdirector"
 # syncdirector's default for shutdown_timeout (AppConfig in syncdirector/lib/config.py).
 SYNC_DIRECTOR_SHUTDOWN_TIMEOUT_DEFAULT = 60
 # syncdirector's default for metrics.linger (MetricsConfig in syncdirector/lib/config.py).
-SYNC_DIRECTOR_METRICS_LINGER_DEFAULT = 30
+SYNC_DIRECTOR_METRICS_LINGER_DEFAULT = 0
 # Added to the shutdown timeout and the linger so that systemd does not kill syncdirector while it
-# is still exiting; 30 gives the 120s the syncdirector README uses as its example.
+# is still exiting; 30 gives the 90s the syncdirector README uses as its example.
 STOP_TIMEOUT_MARGIN = 30
