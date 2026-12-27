@@ -12,6 +12,9 @@ It prepares only the instance host, and only for a clean install. Lock hosts, an
 1. Export the path to the Python interpreter and the path to the virtenv and create and source the virtenv.
     ```
     export PYTHON_PATH=<path-to-your-interpreter> && export VIRT_ENV_PATH=<path-to-virt-env-parent-dir>
+    ```
+
+    ```
     $PYTHON_PATH -mvenv $VIRT_ENV_PATH
     . $VIRT_ENV_PATH/bin/activate
     ```
@@ -35,6 +38,9 @@ pip install syncdirector_deploy
 1. Install the wheel file
     ```
     export VERSION=<version>
+    ```
+
+    ```
     pip install ./dist/syncdirector_deploy-$VERSION-py3-none-any.whl
     ```
 
@@ -61,6 +67,9 @@ The user under which `syncdirector` runs, `syncdirector` by default, MUST be abl
 1. If the instance host already has a Python version that `syncdirector` supports (see `requires-python` in its [pyproject.toml](https://github.com/rchapin/syncdirector/blob/main/pyproject.toml)), skip this step. Otherwise, compile and install Python on the instance host, under `/usr/local/python-$PYTHON_VERSION`:
     ```
     export PYTHON_URL=<python-source-tarball-url> && export PYTHON_MD5=<python-source-tarball-md5sum> && export PYTHON_VERSION=<python-version>
+    ```
+
+    ```
     syncdirector_deploy python -o $INSTALL_HOST -u $PYTHON_URL -m $PYTHON_MD5
     ```
 
@@ -72,6 +81,9 @@ The user under which `syncdirector` runs, `syncdirector` by default, MUST be abl
 1. Install the `syncdirector` application into a virtual environment at `/usr/local/syncdirector`, from a wheel:
     ```
     export WHL_PATH=<local-path-to-syncdirector-wheel>
+    ```
+
+    ```
     syncdirector_deploy syncdirector install wheel -o $INSTALL_HOST -p $PYTHON_BIN -w $WHL_PATH
     ```
 
@@ -95,6 +107,9 @@ This assumes the values exported in [Deploying SyncDirector to an Instance Host]
 
 ```
 export LOCK_ADDRESSES=<space-separated-hosts-entry-addresses> && export LOCK_PORT=<hosts-entry-port>
+```
+
+```
 syncdirector_deploy syncdirector ssh add-known-host-keys -o $INSTALL_HOST -g $LOCK_ADDRESSES -r $LOCK_PORT -t all
 ```
 
