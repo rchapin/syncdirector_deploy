@@ -53,7 +53,7 @@ The user under which `syncdirector` runs, `syncdirector` by default, MUST be abl
 
 1. Write a `syncdirector` config. See the annotated [example config file](https://github.com/rchapin/syncdirector/blob/main/syncdirector/resources/syncdirector.yaml).
 
-1. Export the values used by the following steps. `SERVICE_ID` names the `systemd` instance, `syncdirector@$SERVICE_ID`; one host can run several, each with its own config.
+1. Export the values used by the following steps. `SERVICE_ID` names the `systemd` instance, `syncdirector@$SERVICE_ID`. One host can run several, each with its own config.
     ```
     export INSTALL_HOST=<instance-host> && export SERVICE_ID=<service-instance-identifier> && export CONFIG_PATH=<local-path-to-config> && export PYTHON_URL=<python-source-tarball-url> && export PYTHON_MD5=<python-source-tarball-md5sum> && export PYTHON_VERSION=<python-version>
     ```
@@ -97,7 +97,7 @@ export LOCK_ADDRESSES=<space-separated-hosts-entry-addresses> && export LOCK_POR
 syncdirector_deploy syncdirector ssh add-known-host-keys -o $INSTALL_HOST -g $LOCK_ADDRESSES -r $LOCK_PORT -t all
 ```
 
-Setting up the service user's key and the lock host's `authorized_keys` is outside this tool. Then check the login as the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host) step 2 does.
+Setting up the service user's key and the lock host's `authorized_keys` is outside this tool. Then check the login as the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host) describes.
 
 ### What is installed
 
@@ -112,7 +112,7 @@ Setting up the service user's key and the lock host's `authorized_keys` is outsi
 | `/etc/systemd/system/syncdirector@.service` | `root:` | 644 |
 | `/etc/systemd/system/syncdirector@<id>.service.d/timeout.conf` | `root:` | 644 |
 
-`<id>` is `--service-instance-identifier`; `<instance_id>` is the config's `instance_id`, which `syncdirector` uses to name its pid file. `/etc/syncdirector` is root-owned so that the run user cannot change its own config or env file.
+`<id>` is `--service-instance-identifier`, and `<instance_id>` is the config's `instance_id`, which `syncdirector` uses to name its pid file. `/etc/syncdirector` is root-owned so that the run user cannot change its own config or env file.
 
 The env file sets only `SYNCDIRECTOR_CONFIG`. The unit runs `/usr/local/syncdirector/bin/syncdirector` with `KillMode=mixed` (see the syncdirector README's [Running under a service manager](https://github.com/rchapin/syncdirector#running-under-a-service-manager)). Each instance's `timeout.conf` sets `TimeoutStopSec` to the config's `shutdown_timeout` plus its `metrics.linger` plus 30, so that `systemd` does not kill `syncdirector` while it lingers. See the syncdirector [example config](https://github.com/rchapin/syncdirector/blob/main/syncdirector/resources/syncdirector.yaml) for both keys.
 
