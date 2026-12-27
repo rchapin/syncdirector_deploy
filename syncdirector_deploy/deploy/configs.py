@@ -26,7 +26,7 @@ from syncdirector_deploy.consts import (
     REMOTE_LOG_DIR,
     STOP_TIMEOUT_MARGIN,
     SYNC_DIRECTOR_METRICS_LINGER_DEFAULT,
-    SYNC_DIRECTOR_SHUTDOWN_TIMEOUT,
+    SYNC_DIRECTOR_SHUTDOWN_TIMEOUT_DEFAULT,
 )
 from syncdirector_deploy.deploy.linux import LinuxDistro
 from syncdirector_deploy.deploy.utils import Utils
@@ -257,16 +257,28 @@ class Configs(ArgParser):
 
     @staticmethod
     def get_timeout_stop_sec(syncdirector_config: Dict) -> int:
+        shutdown_timeout = syncdirector_config.get(
+            "shutdown_timeout", SYNC_DIRECTOR_SHUTDOWN_TIMEOUT_DEFAULT
+        )
+        # bool is a subclass of int, and syncdirector rejects it.
+        if (
+            not isinstance(shutdown_timeout, int)
+            or isinstance(shutdown_timeout, bool)
+            or shutdown_timeout < 1
+        ):
+            raise Exception(
+                "shutdown_timeout is not a whole number of at least 1; "
+                f"shutdown_timeout={shutdown_timeout!r}"
+            )
         metrics = syncdirector_config.get("metrics", {})
         if not isinstance(metrics, dict):
             raise Exception(f"metrics is not a mapping; metrics={metrics!r}")
         linger = metrics.get("linger", SYNC_DIRECTOR_METRICS_LINGER_DEFAULT)
-        # bool is a subclass of int, and syncdirector rejects it.
         if not isinstance(linger, int) or isinstance(linger, bool) or linger < 0:
             raise Exception(
                 f"metrics.linger is not a whole number of at least 0; linger={linger!r}"
             )
-        return SYNC_DIRECTOR_SHUTDOWN_TIMEOUT + linger + STOP_TIMEOUT_MARGIN
+        return shutdown_timeout + linger + STOP_TIMEOUT_MARGIN
 
     @staticmethod
     def get_instance_id(syncdirector_config: Dict) -> str:

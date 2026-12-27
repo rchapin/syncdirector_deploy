@@ -114,11 +114,11 @@ Setting up the service user's key and the lock host's `authorized_keys` is outsi
 
 `<id>` is `--service-instance-identifier`; `<instance_id>` is the config's `instance_id`, which `syncdirector` uses to name its pid file. `/etc/syncdirector` is root-owned so that the run user cannot change its own config or env file.
 
-The env file sets only `SYNCDIRECTOR_CONFIG`. The unit runs `/usr/local/syncdirector/bin/syncdirector` with `KillMode=mixed` (see the syncdirector README's [systemd](https://github.com/rchapin/syncdirector#systemd)). Each instance's `timeout.conf` sets `TimeoutStopSec` to the shutdown timeout (60) plus the config's `metrics.linger` (30 if absent) plus 30, so that `systemd` does not kill `syncdirector` while it lingers.
+The env file sets only `SYNCDIRECTOR_CONFIG`. The unit runs `/usr/local/syncdirector/bin/syncdirector` with `KillMode=mixed` (see the syncdirector README's [Running under a service manager](https://github.com/rchapin/syncdirector#running-under-a-service-manager)). Each instance's `timeout.conf` sets `TimeoutStopSec` to the config's `shutdown_timeout` (60 if absent) plus its `metrics.linger` (30 if absent) plus 30, so that `systemd` does not kill `syncdirector` while it lingers.
 
 ### Logs
 
-An instance does not log to the journal. Its stdout and stderr go to `/var/log/syncdirector/syncdirector-<id>.log` and `/var/log/syncdirector/syncdirector-<id>.err`, which `logrotate` rotates and compresses. Where the syncdirector README reads the log with `journalctl -u <unit>`, read these files and their rotated copies instead; `zgrep` reads compressed and plain files alike.
+An instance does not log to the journal. Its stdout and stderr go to `/var/log/syncdirector/syncdirector-<id>.log` and `/var/log/syncdirector/syncdirector-<id>.err`, which `logrotate` rotates and compresses. To search a log and its rotated copies, use `zgrep`, which reads compressed and plain files alike.
 
 ## Development
 
