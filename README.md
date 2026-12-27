@@ -53,30 +53,31 @@ The user under which `syncdirector` runs, `syncdirector` by default, MUST be abl
 
 1. Write a `syncdirector` config. See the annotated [example config file](https://github.com/rchapin/syncdirector/blob/main/syncdirector/resources/syncdirector.yaml).
 
-1. Export the values used by the following steps. `SERVICE_ID` names the `systemd` instance, `syncdirector@$SERVICE_ID`. One host can run several, each with its own config.
+1. Export the values used by the following steps. `SERVICE_ID` names the `systemd` instance, `syncdirector@$SERVICE_ID`. One host can run several, each with its own config. `PYTHON_BIN` is the Python interpreter on the instance host: one already installed there, or `/usr/local/python-<python-version>/bin/python3` if the next step installs it.
     ```
-    export INSTALL_HOST=<instance-host> && export SERVICE_ID=<service-instance-identifier> && export CONFIG_PATH=<local-path-to-config> && export PYTHON_URL=<python-source-tarball-url> && export PYTHON_MD5=<python-source-tarball-md5sum> && export PYTHON_VERSION=<python-version>
+    export INSTALL_HOST=<instance-host> && export SERVICE_ID=<service-instance-identifier> && export CONFIG_PATH=<local-path-to-config> && export PYTHON_BIN=<instance-host-python-path>
     ```
 
-1. Compile and install Python on the instance host, under `/usr/local/python-$PYTHON_VERSION`:
+1. If the instance host already has a Python version that `syncdirector` supports (see `requires-python` in its [pyproject.toml](https://github.com/rchapin/syncdirector/blob/main/pyproject.toml)), skip this step. Otherwise, compile and install Python on the instance host, under `/usr/local/python-$PYTHON_VERSION`:
     ```
+    export PYTHON_URL=<python-source-tarball-url> && export PYTHON_MD5=<python-source-tarball-md5sum> && export PYTHON_VERSION=<python-version>
     syncdirector_deploy python -o $INSTALL_HOST -u $PYTHON_URL -m $PYTHON_MD5
     ```
 
 1. Install the config, the run user, and the `systemd` and `logrotate` files (see [What is installed](#what-is-installed)). `--clear-existing-configs` (`-k`) first removes everything in `/etc/syncdirector` except `*.pid` files.
     ```
-    syncdirector_deploy syncdirector configs -o $INSTALL_HOST -p /usr/local/python-$PYTHON_VERSION/bin/python3 -i $SERVICE_ID -c $CONFIG_PATH
+    syncdirector_deploy syncdirector configs -o $INSTALL_HOST -p $PYTHON_BIN -i $SERVICE_ID -c $CONFIG_PATH
     ```
 
 1. Install the `syncdirector` application into a virtual environment at `/usr/local/syncdirector`, from a wheel:
     ```
     export WHL_PATH=<local-path-to-syncdirector-wheel>
-    syncdirector_deploy syncdirector install wheel -o $INSTALL_HOST -p /usr/local/python-$PYTHON_VERSION/bin/python3 -w $WHL_PATH
+    syncdirector_deploy syncdirector install wheel -o $INSTALL_HOST -p $PYTHON_BIN -w $WHL_PATH
     ```
 
     or from a package index (`-h` lists the index URL, credentials, and version options):
     ```
-    syncdirector_deploy syncdirector install package-index -o $INSTALL_HOST -p /usr/local/python-$PYTHON_VERSION/bin/python3
+    syncdirector_deploy syncdirector install package-index -o $INSTALL_HOST -p $PYTHON_BIN
     ```
 
 1. If the config has `hosts` entries, prepare SSH access to each lock host. See [Adding lock host keys](#adding-lock-host-keys).
