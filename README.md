@@ -2,7 +2,7 @@
 
 A command line program that installs [`syncdirector`](https://github.com/rchapin/syncdirector) on an instance host: Python, the `syncdirector` package, and one or more `syncdirector@<id>` `systemd` instances.
 
-It prepares only the instance host, and only for a clean install. Lock hosts, and the lock directories on the instance host, are prepared as the syncdirector README's [Lock host requirements](https://github.com/rchapin/syncdirector#lock-host-requirements) describes. Validating a config, and a dry-run after deploying (see the syncdirector README's [Dry-run](https://github.com/rchapin/syncdirector#dry-run)), are left to the operator.
+It prepares the instance host and, with `syncdirector lock-host`, its lock hosts (see [Preparing a lock host](https://github.com/rchapin/syncdirector_deploy#preparing-a-lock-host)), and only for a clean install. Validating a config, and a dry-run after deploying (see the syncdirector README's [Dry-run](https://github.com/rchapin/syncdirector#dry-run)), are left to the operator.
 
 ## Install SyncDirector Deployment
 
@@ -61,11 +61,27 @@ The run user (`-u`, `syncdirector` by default) is the user the `systemd` unit ru
 
 1. Write a `syncdirector` config. See the annotated [example config file](https://github.com/rchapin/syncdirector/blob/main/syncdirector/resources/syncdirector.yaml).
 
-1. If the instance host already has a Python version that `syncdirector` supports (see `requires-python` in its [pyproject.toml](https://github.com/rchapin/syncdirector/blob/main/pyproject.toml)), skip this step. Otherwise, compile and install Python on the instance host, under `/usr/local/python-<python-version>`, with `syncdirector_deploy python`.
+1. If the instance host already has a Python version that `syncdirector` supports (see `requires-python` in its [pyproject.toml](https://github.com/rchapin/syncdirector/blob/main/pyproject.toml)), skip this step. Otherwise, compile and install Python on the instance host, under `/usr/local/python-<python-version>`.
+    ```
+    syncdirector_deploy python
+    ```
 
-1. Install the config, the run user, and the `systemd` and `logrotate` files (see [What is installed](https://github.com/rchapin/syncdirector_deploy#what-is-installed)) with `syncdirector_deploy syncdirector configs`.
+1. Install the config, the run user, and the `systemd` and `logrotate` files (see [What is installed](https://github.com/rchapin/syncdirector_deploy#what-is-installed)). If the config has a `local` lock and the run user is not root, give the lock directory's group with `--lock-group`: it is created if it is missing, and the run user is added to it.
+    ```
+    syncdirector_deploy syncdirector configs
+    ```
 
-1. Install the `syncdirector` application into a virtual environment, from a wheel with `syncdirector_deploy syncdirector install wheel` or from a package index with `syncdirector_deploy syncdirector install package-index`.
+1. Install the `syncdirector` application into a virtual environment, from a wheel:
+    ```
+    syncdirector_deploy syncdirector install wheel
+    ```
+
+    or from a package index:
+    ```
+    syncdirector_deploy syncdirector install package-index
+    ```
+
+1. Prepare each lock host, including the instance host for a `local` lock. See [Preparing a lock host](https://github.com/rchapin/syncdirector_deploy#preparing-a-lock-host).
 
 1. If the config has `hosts` entries, prepare SSH access to each lock host. See [Adding lock host keys](https://github.com/rchapin/syncdirector_deploy#adding-lock-host-keys).
 
@@ -84,7 +100,26 @@ One host can run several instances, each with its own config and service instanc
 
 `syncdirector` never adds a host key, so each lock host's key must already be in the run user's `~/.ssh/known_hosts` (see the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host)). `syncdirector_deploy syncdirector ssh add-known-host-keys` scans each host from the instance host, prints its fingerprints, and asks you to confirm them before it removes the host's existing entries and writes the new ones. Before answering `yes`, compare them with the lock host's own (`ssh-keygen -lf` on its host public keys). Give each host as the `address` of its `hosts` entry, exactly as the config writes it, and the entry's `port`.
 
-Setting up the run user's key and the lock host's `authorized_keys` is outside this tool. Then check the login as the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host) describes.
+Setting up the run user's key is outside this tool. `lock-host create-lock-user --authorized-keys` adds its public key to the lock user's `authorized_keys` (see [Preparing a lock host](https://github.com/rchapin/syncdirector_deploy#preparing-a-lock-host)). Then check the login as the syncdirector README's [Preparing SSH access to a lock host](https://github.com/rchapin/syncdirector#preparing-ssh-access-to-a-lock-host) describes.
+
+### Preparing a lock host
+
+The lock host must meet the syncdirector README's [Lock host requirements](https://github.com/rchapin/syncdirector#lock-host-requirements). Two commands set up the users and the lock directory those requirements describe, with `-o` naming the lock host. Each idempotently creates the lock group if it is missing.
+
+1. For remote instances, create the lock user. Give it the `user` of the instances' `hosts` entries, and the lock group. It creates the user with a login shell, which the lock scripts run through, and adds it to the group.
+    ```
+    syncdirector_deploy syncdirector lock-host create-lock-user
+    ```
+
+    - `--authorized-keys` adds each instance host run user's public key to the lock user's `authorized_keys`.
+    - `--check-login` with `--check-login-private-key` then logs in as the lock user with that key, the way `syncdirector` does, from the host running `syncdirector_deploy`. The lock host's key must already be in that host's `~/.ssh/known_hosts`, under the name given to `-o`, and `--check-login-port` is the `hosts` entry's `port`. On failure it lists what to check on the lock host.
+
+1. Create the lock directory, the parent of the lock paths. It gives the directory the lock group, the setgid bit, and no sticky bit, and makes the files already in it group-writable, as the syncdirector README's [Preparing a lock directory](https://github.com/rchapin/syncdirector#preparing-a-lock-directory) describes.
+    ```
+    syncdirector_deploy syncdirector lock-host create-lock-dir
+    ```
+
+The user setup uses `useradd` and `usermod`, so it does not work on a lock host without them, such as a stock Alpine.
 
 ### What is installed
 

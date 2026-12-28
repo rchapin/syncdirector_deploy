@@ -78,6 +78,17 @@ class Configs(ArgParser):
             action="store_true",
             help="Will clear any existing configs in the /etc/syncdirector dir on the installation host",
         )
+        Configs.parser.add_argument(
+            "--lock-group",
+            "-l",
+            type=str,
+            required=False,
+            help=(
+                "The group that owns a lock directory on the installation host, for an instance "
+                "whose non-root run user takes a local lock. Created if missing, and the run user "
+                "is added to it. See the syncdirector README's 'Lock host requirements'"
+            ),
+        )
 
     @staticmethod
     def install(args: Namespace, logger: Logger):
@@ -124,6 +135,10 @@ class Configs(ArgParser):
             raise Exception(f"python is not installed; expected_path={args.remote_python_path}")
 
         LinuxDistro.create_run_user(conn, run_user)
+        # Root ignores file permissions, so it needs no lock group.
+        if args.lock_group and run_user != "root":
+            LinuxDistro.create_lock_group(conn, args.lock_group)
+            LinuxDistro.add_user_to_group(conn, run_user, args.lock_group)
 
         # The config dir is root-owned so that the run user cannot change its own config or env
         # file, and so that no other user can plant a symlink at the pid file path.

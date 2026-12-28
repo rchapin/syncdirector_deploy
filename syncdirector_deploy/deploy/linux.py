@@ -5,6 +5,7 @@
 # All rights reserved.
 
 from __future__ import annotations
+import shlex
 from enum import Enum
 from fabric import Connection
 from typing import List, Tuple
@@ -72,6 +73,45 @@ class LinuxDistro(Enum):
                 return
 
         raise Exception(f"unable to create user; user_name={user_name}")
+
+    @staticmethod
+    def create_lock_group(conn: Connection, group: str) -> None:
+        success, group_id = LinuxDistro.create_group(conn, group)
+        if not success or group_id <= 0:
+            raise Exception(f"unable to create lock group; group={group}")
+
+    @staticmethod
+    def add_user_to_group(conn: Connection, user_name: str, group: str) -> None:
+        result = conn.run(f"id -nG {shlex.quote(user_name)}", warn=True, hide=True)
+        if not result.ok:
+            raise Exception(f"getting groups; user_name={user_name}, result={result}")
+        if group in result.stdout.split():
+            return
+        result = conn.run(
+            f"usermod -a -G {shlex.quote(group)} {shlex.quote(user_name)}", warn=True, hide=True
+        )
+        if not result.ok:
+            raise Exception(
+                f"adding user to group; user_name={user_name}, group={group}, result={result}"
+            )
+
+    @staticmethod
+    def create_lock_user(conn: Connection, user_name: str, group: str) -> None:
+        LinuxDistro.create_lock_group(conn, group)
+        result = conn.run(f"getent passwd {shlex.quote(user_name)}", warn=True, hide=True)
+        if not result.ok:
+            success, group_id = LinuxDistro.create_group(conn, user_name)
+            if not success or group_id <= 0:
+                raise Exception(f"unable to create user's group; user_name={user_name}")
+            # A login shell rather than nologin: the lock scripts run through this user's SSH login.
+            result = conn.run(
+                f"useradd --gid {shlex.quote(user_name)} -m -s /bin/sh {shlex.quote(user_name)}",
+                warn=True,
+                hide=True,
+            )
+            if not result.ok:
+                raise Exception(f"unable to create user; user_name={user_name}, result={result}")
+        LinuxDistro.add_user_to_group(conn, user_name, group)
 
     @staticmethod
     def get_enum_value_from_string(value_string: str) -> LinuxDistro:

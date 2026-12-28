@@ -10,6 +10,7 @@ from logging import Logger
 from syncdirector_deploy.argparser import ArgParser
 from syncdirector_deploy.deploy.configs import Configs
 from syncdirector_deploy.deploy.install import Install
+from syncdirector_deploy.deploy.lock_host import LockHost
 from syncdirector_deploy.deploy.ssh import Ssh
 from syncdirector_deploy.consts import REMOTE_SYNC_DIRECTOR_RUN_USER, REMOTE_VIRT_ENV_DIR
 
@@ -74,6 +75,8 @@ class SyncDirector(ArgParser):
         ssh_parent_args = parents.copy()
         ssh_parent_args.append(remote_syncdirector_run_user_arg)
         Ssh.add_args(subparser, ssh_parent_args)
+
+        LockHost.add_args(subparser, parents.copy())
 
     @staticmethod
     def help(_args: Namespace, _logger: Logger) -> None:
