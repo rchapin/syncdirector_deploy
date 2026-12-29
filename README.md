@@ -10,11 +10,11 @@ It prepares the instance host and, with `syncdirector lock-host`, its lock hosts
 1. Ensure that there is a compatible version of Python installed. See `pyproject.toml` for details.
 
 1. Export the path to the Python interpreter and the path to the virtenv and create and source the virtenv.
-    ```
+    ```bash
     export PYTHON_PATH=<path-to-your-interpreter> && export VIRT_ENV_PATH=<path-to-virt-env-parent-dir>
     ```
 
-    ```
+    ```bash
     $PYTHON_PATH -mvenv $VIRT_ENV_PATH
     . $VIRT_ENV_PATH/bin/activate
     ```
@@ -22,25 +22,26 @@ It prepares the instance host and, with `syncdirector lock-host`, its lock hosts
 ### Install from PyPi or build and install from the `.whl` file.
 
 #### From PyPi
-```
+```bash
 pip install syncdirector_deploy
 ```
 
 #### Build and Install from Wheel
 
 1.  Build
-    ```
+    ```bash
     pip install -r ./requirements_dev.txt && \
+    rm -rf build dist
     python -m build && \
     twine check dist/*
     ```
 
 1. Install the wheel file
-    ```
+    ```bash
     export VERSION=<version>
     ```
 
-    ```
+    ```bash
     pip install ./dist/syncdirector_deploy-$VERSION-py3-none-any.whl
     ```
 
@@ -62,22 +63,22 @@ The run user (`-u`, `syncdirector` by default) is the user the `systemd` unit ru
 1. Write a `syncdirector` config. See the annotated [example config file](https://github.com/rchapin/syncdirector/blob/main/syncdirector/resources/syncdirector.yaml).
 
 1. If the instance host already has a Python version that `syncdirector` supports (see `requires-python` in its [pyproject.toml](https://github.com/rchapin/syncdirector/blob/main/pyproject.toml)), skip this step. Otherwise, compile and install Python on the instance host, under `/usr/local/python-<python-version>`.
-    ```
+    ```bash
     syncdirector_deploy python
     ```
 
 1. Install the config, the run user, and the `systemd` and `logrotate` files (see [What is installed](https://github.com/rchapin/syncdirector_deploy#what-is-installed)). If the config has a `local` lock and the run user is not root, give the lock directory's group with `--lock-group`: it is created if it is missing, and the run user is added to it.
-    ```
+    ```bash
     syncdirector_deploy syncdirector configs
     ```
 
 1. Install the `syncdirector` application into a virtual environment, from a wheel:
-    ```
+    ```bash
     syncdirector_deploy syncdirector install wheel
     ```
 
     or from a package index:
-    ```
+    ```bash
     syncdirector_deploy syncdirector install package-index
     ```
 
@@ -86,11 +87,11 @@ The run user (`-u`, `syncdirector` by default) is the user the `systemd` unit ru
 1. If the config has `hosts` entries, prepare SSH access to each lock host. See [Adding lock host keys](https://github.com/rchapin/syncdirector_deploy#adding-lock-host-keys).
 
 1. Start the instance, and enable it to start on boot. `SERVICE_ID` is the `configs` step's service instance identifier, which names the `systemd` instance, `syncdirector@$SERVICE_ID`.
-    ```
+    ```bash
     export INSTALL_HOST=<instance-host> && export SERVICE_ID=<service-instance-identifier>
     ```
 
-    ```
+    ```bash
     ssh root@$INSTALL_HOST "systemctl start syncdirector@$SERVICE_ID.service && systemctl enable syncdirector@$SERVICE_ID.service"
     ```
 
@@ -107,7 +108,7 @@ Setting up the run user's key is outside this tool. `lock-host create-lock-user 
 The lock host must meet the syncdirector README's [Lock host requirements](https://github.com/rchapin/syncdirector#lock-host-requirements). Two commands set up the users and the lock directory those requirements describe, with `-o` naming the lock host. Each idempotently creates the lock group if it is missing.
 
 1. For remote instances, create the lock user. Give it the `user` of the instances' `hosts` entries, and the lock group. It creates the user with a login shell, which the lock scripts run through, and adds it to the group.
-    ```
+    ```bash
     syncdirector_deploy syncdirector lock-host create-lock-user
     ```
 
@@ -115,7 +116,7 @@ The lock host must meet the syncdirector README's [Lock host requirements](https
     - `--check-login` with `--check-login-private-key` then logs in as the lock user with that key, the way `syncdirector` does, from the host running `syncdirector_deploy`. The lock host's key must already be in that host's `~/.ssh/known_hosts`, under the name given to `-o`, and `--check-login-port` is the `hosts` entry's `port`. On failure it lists what to check on the lock host.
 
 1. Create the lock directory, the parent of the lock paths. It gives the directory the lock group, the setgid bit, and no sticky bit, and makes the files already in it group-writable, as the syncdirector README's [Preparing a lock directory](https://github.com/rchapin/syncdirector#preparing-a-lock-directory) describes.
-    ```
+    ```bash
     syncdirector_deploy syncdirector lock-host create-lock-dir
     ```
 
@@ -147,7 +148,7 @@ An instance does not log to the journal. Its stdout and stderr go to `/var/log/s
 This assumes that you have done [Create a Virtual Environment](https://github.com/rchapin/syncdirector_deploy#create-a-virtual-environment) and activated it.
 
 1. Install the dependencies:
-    ```
+    ```bash
     pip install -r requirements.txt -r requirements_dev.txt
     ```
 
