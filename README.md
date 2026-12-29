@@ -31,7 +31,7 @@ pip install syncdirector_deploy
 1.  Build
     ```bash
     pip install -r ./requirements_dev.txt && \
-    rm -rf build dist
+    rm -rf build dist && \
     python -m build && \
     twine check dist/*
     ```
