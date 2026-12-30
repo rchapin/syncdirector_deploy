@@ -92,7 +92,9 @@ class LockHost(ArgParser):
             help=(
                 "Log in to the lock host as the lock user, the way syncdirector does, with "
                 "--check-login-private-key. The lock host's key must already be in this host's "
-                "~/.ssh/known_hosts"
+                "~/.ssh/known_hosts. It does not check that the instances' hosts entries name "
+                "the lock user: an entry that names another user logs in, but its jobs get "
+                "ERROR PERM"
             ),
         )
         create_lock_user.add_argument(
